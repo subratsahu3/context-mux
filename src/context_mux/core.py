@@ -1,6 +1,6 @@
 """ContextMux Core Engine: Prefix-Cache-Aware Token Multiplexer."""
 
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Set, Tuple
 
 
 class RadixNode:
@@ -43,28 +43,23 @@ class ContextMuxRouter:
         """
         curr = self.root
         matched_depth = 0
-        candidate_workers: Dict[str, int] = {}
+        candidate_matches: Dict[str, int] = {}
 
         for tok in tokens:
             if tok in curr.children:
                 curr = curr.children[tok]
                 matched_depth += 1
                 for w in curr.worker_ids:
-                    candidate_workers[w] = matched_depth
+                    candidate_matches[w] = matched_depth
             else:
                 break
 
-        if candidate_workers:
-            # Score = matched_tokens - (load_penalty * current_load)
-            best_worker = max(
-                candidate_workers.keys(),
-                key=lambda w: candidate_workers[w] - (self.load_penalty_weight * self.worker_loads[w])
-            )
-            matched_len = candidate_workers[best_worker]
-        else:
-            # Cold route: pick worker with lowest inflight load
-            best_worker = min(self.workers, key=lambda w: self.worker_loads[w])
-            matched_len = 0
+        # Score every worker: match_depth - (load_penalty * current_load)
+        best_worker = max(
+            self.workers,
+            key=lambda w: candidate_matches.get(w, 0) - (self.load_penalty_weight * self.worker_loads[w])
+        )
+        matched_len = candidate_matches.get(best_worker, 0)
 
         self.worker_loads[best_worker] += 1
         return best_worker, matched_len
