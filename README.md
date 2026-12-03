@@ -1,5 +1,8 @@
 # ContextMux: KV-Cache-Aware Token Multiplexer
 
+**Live Interactive Web App:** [https://subratsahu3.github.io/context-mux/](https://subratsahu3.github.io/context-mux/)
+
+
 High-performance Radix-Trie request router for LLM inference clusters (vLLM, TensorRT-LLM, HuggingFace TGI).
 
 ## Architecture

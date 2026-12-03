@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ContextMux // KV-Cache-Aware Token Multiplexer</title>
+  <meta name="description" content="Interactive Radix-Trie KV-Cache prefix router for LLM inference clusters by Subrat Sahu." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Fira+Code:wght@400;600&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #04070d; --card: rgba(12, 18, 30, 0.88); --border: rgba(0, 240, 255, 0.25);
+      --cyan: #00f0ff; --purple: #a855f7; --green: #10b981; --amber: #f59e0b; --red: #ef4444;
+      --text: #f1f5f9; --muted: #94a3b8;
+      --mono: 'Fira Code', monospace; --tech: 'Chakra Petch', sans-serif; --body: 'Space Grotesk', sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--body); line-height: 1.55;
+      background-image: radial-gradient(circle at 20% 15%, rgba(0,240,255,0.07), transparent 45%),
+                        linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+      background-size: 100% 100%, 32px 32px, 32px 32px;
+      min-height: 100vh; padding-bottom: 4rem;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 1.5rem; }
+    nav { display: flex; justify-content: space-between; align-items: center; padding-bottom: 1.25rem; border-bottom: 1px solid rgba(0,240,255,0.18); margin-bottom: 2rem; flex-wrap: wrap; gap: 12px; }
+    .brand { font-family: var(--mono); font-weight: 700; font-size: 1.15rem; color: #fff; text-decoration: none; }
+    .brand span { color: var(--cyan); }
+    .nav-links { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn-nav { font-family: var(--tech); font-size: 0.82rem; padding: 6px 14px; border-radius: 5px; text-decoration: none; color: var(--cyan); border: 1px solid var(--border); background: rgba(0,240,255,0.06); transition: 0.2s; }
+    .btn-nav:hover { background: rgba(0,240,255,0.18); }
+    .hero { margin-bottom: 2rem; }
+    .pill { display: inline-block; font-family: var(--mono); font-size: 0.75rem; color: var(--green); border: 1px solid var(--green); background: rgba(16,185,129,0.1); padding: 3px 10px; border-radius: 20px; margin-bottom: 0.75rem; }
+    h1 { font-family: var(--tech); font-size: 2.3rem; line-height: 1.15; margin-bottom: 0.5rem; }
+    h1 span { color: var(--cyan); }
+    .sub { color: var(--muted); max-width: 820px; }
+    .grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 1.5rem; margin-top: 1.5rem; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.4rem; box-shadow: 0 12px 30px rgba(0,0,0,0.6); }
+    .card-title { font-family: var(--mono); font-size: 0.85rem; color: var(--cyan); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; }
+    label { display: block; font-family: var(--mono); font-size: 0.78rem; color: var(--muted); margin-bottom: 6px; }
+    input[type="text"], select, textarea { width: 100%; background: #02050a; border: 1px solid rgba(0,240,255,0.3); color: #fff; font-family: var(--mono); font-size: 0.84rem; padding: 9px 12px; border-radius: 6px; outline: none; }
+    input[type="text"]:focus, select:focus { border-color: var(--cyan); box-shadow: 0 0 12px rgba(0,240,255,0.2); }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 0.75rem; }
+    .btn { background: linear-gradient(135deg, var(--cyan), #0284c7); color: #020617; font-family: var(--tech); font-weight: 700; font-size: 0.85rem; padding: 9px 16px; border: none; border-radius: 6px; cursor: pointer; transition: 0.2s; }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 0 16px rgba(0,240,255,0.45); }
+    .btn-sec { background: rgba(168,85,247,0.16); color: #e9d5ff; border: 1px solid rgba(168,85,247,0.5); }
+    .btn-sec:hover { background: rgba(168,85,247,0.3); box-shadow: 0 0 14px rgba(168,85,247,0.35); }
+    .btn-ghost { background: rgba(255,255,255,0.05); color: var(--text); border: 1px solid rgba(255,255,255,0.15); }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 1rem; }
+    .metric { background: #02050a; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 10px 12px; }
+    .metric .k { font-family: var(--mono); font-size: 0.7rem; color: var(--muted); }
+    .metric .v { font-family: var(--mono); font-size: 1.25rem; font-weight: 700; color: var(--cyan); margin-top: 2px; }
+    .worker-box { background: #02050a; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+    .worker-head { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 0.8rem; margin-bottom: 6px; }
+    .bar-bg { height: 8px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--cyan), var(--purple)); transition: width 0.25s; }
+    .trie-box { background: #02050a; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 12px; font-family: var(--mono); font-size: 0.78rem; max-height: 300px; overflow: auto; white-space: pre; color: #cbd5e1; }
+    .log { background: #02050a; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 12px; font-family: var(--mono); font-size: 0.78rem; color: var(--green); max-height: 220px; overflow-y: auto; white-space: pre-wrap; margin-top: 1rem; }
+    .tok-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .chip { font-family: var(--mono); font-size: 0.75rem; padding: 3px 8px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04); }
+    .chip.hit { border-color: var(--green); background: rgba(16,185,129,0.18); color: #6ee7b7; }
+    .chip.miss { border-color: var(--amber); background: rgba(245,158,11,0.12); color: #fcd34d; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a href="https://github.com/subratsahu3/context-mux" class="brand" target="_blank"><span>//</span> ContextMux <span>v0.1.0</span></a>
+    <div class="nav-links">
+      <a href="https://subratsahu3.github.io/systems/" class="btn-nav">← All 10 Systems</a>
+      <a href="https://subratsahu3.github.io/" class="btn-nav">Portfolio</a>
+      <a href="https://github.com/subratsahu3/context-mux" target="_blank" class="btn-nav">GitHub Repo ↗</a>
+    </div>
+  </nav>
+
+  <section class="hero">
+    <span class="pill">● LIVE IN-BROWSER ENGINE // O(k) RADIX-TRIE ROUTER</span>
+    <h1><span>ContextMux</span> — KV-Cache-Aware Token Multiplexer</h1>
+    <p class="sub">
+      Routes LLM prompt sequences to downstream inference workers (vLLM / TensorRT-LLM) by scoring longest cached token prefix depth discounted by active worker inflight load:
+      <code>score(w) = matched_tokens(w) - penalty_weight * inflight_load(w)</code>.
+    </p>
+  </section>
+
+  <div class="grid">
+    <div class="card">
+      <div class="card-title">
+        <span>1. Prompt Routing Simulator</span>
+        <span>Amortized O(k)</span>
+      </div>
+
+      <label for="prompt-input">Incoming Prompt Token Sequence (space-delimited tokens)</label>
+      <input type="text" id="prompt-input" value="<SYS> Act as senior compiler engineer </SYS> Optimize LLVM IR pass" />
+
+      <div class="row" style="margin-top: 10px;">
+        <button class="btn" onclick="routePrompt()">Route Prompt</button>
+        <button class="btn btn-sec" onclick="setPreset('<SYS> Act as senior compiler engineer </SYS> Inline loop bounds')">Preset: Compiler Cache</button>
+        <button class="btn btn-sec" onclick="setPreset('<SYS> You are a RAG medical assistant </SYS> Summarize clinical trial')">Preset: Medical RAG</button>
+        <button class="btn btn-ghost" onclick="setPreset('<SYS> Brand new cold prompt </SYS> Hello world')">Preset: Cold Miss</button>
+      </div>
+
+      <div style="margin-top: 14px;">
+        <label>Load Penalty Weight: <strong id="penalty-val" style="color:var(--cyan);">0.50</strong></label>
+        <input type="range" id="penalty-slider" min="0" max="5" step="0.25" value="0.5" style="width:100%;" oninput="document.getElementById('penalty-val').textContent = parseFloat(this.value).toFixed(2)" />
+      </div>
+
+      <div class="tok-chips" id="token-breakdown"></div>
+      <div class="log" id="route-log">// Waiting for prompt routing request...</div>
+
+      <hr style="border:none; border-top:1px solid rgba(255,255,255,0.08); margin:1.25rem 0;" />
+
+      <div class="card-title"><span>2. Register Worker KV-Cache Prefix</span></div>
+      <div class="row">
+        <select id="cache-worker" style="flex:0 0 140px;">
+          <option value="gpu-1">gpu-1</option>
+          <option value="gpu-2">gpu-2</option>
+          <option value="gpu-3">gpu-3</option>
+          <option value="gpu-4">gpu-4</option>
+        </select>
+        <input type="text" id="cache-tokens" style="flex:1;" value="<SYS> Translate Rust to WebAssembly </SYS>" />
+        <button class="btn btn-sec" onclick="registerCustomCache()">Index Prefix</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="card" style="margin-bottom: 1.5rem;">
+        <div class="card-title">
+          <span>Cluster Telemetry</span>
+          <button class="btn btn-ghost" style="padding:4px 10px; font-size:0.72rem;" onclick="releaseAll()">Release All Loads</button>
+        </div>
+        <div class="metrics">
+          <div class="metric"><div class="k">Requests</div><div class="v" id="m-reqs">0</div></div>
+          <div class="metric"><div class="k">Tokens Saved</div><div class="v" id="m-saved" style="color:var(--green);">0</div></div>
+          <div class="metric"><div class="k">Hit Ratio</div><div class="v" id="m-hit">0%</div></div>
+        </div>
+        <div id="workers-container"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Live Radix-Trie Prefix State</span></div>
+        <div class="trie-box" id="trie-view"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  class RadixNode {
+    constructor() {
+      this.children = new Map();
+      this.workerIds = new Set();
+    }
+  }
+
+  class ContextMuxRouter {
+    constructor(workers, loadPenaltyWeight = 0.5) {
+      this.workers = [...workers];
+      this.loadPenaltyWeight = loadPenaltyWeight;
+      this.root = new RadixNode();
+      this.workerLoads = {};
+      workers.forEach(w => this.workerLoads[w] = 0);
+    }
+
+    registerCache(workerId, tokens) {
+      let curr = this.root;
+      for (const tok of tokens) {
+        if (!curr.children.has(tok)) curr.children.set(tok, new RadixNode());
+        curr = curr.children.get(tok);
+        curr.workerIds.add(workerId);
+      }
+    }
+
+    route(tokens) {
+      let curr = this.root;
+      let depth = 0;
+      const matches = {};
+      for (const tok of tokens) {
+        if (curr.children.has(tok)) {
+          curr = curr.children.get(tok);
+          depth++;
+          for (const w of curr.workerIds) matches[w] = depth;
+        } else {
+          break;
+        }
+      }
+      let bestWorker = this.workers[0];
+      let bestScore = -Infinity;
+      const breakdown = [];
+      for (const w of this.workers) {
+        const hit = matches[w] || 0;
+        const score = hit - (this.loadPenaltyWeight * this.workerLoads[w]);
+        breakdown.push({ worker: w, hit, load: this.workerLoads[w], score });
+        if (score > bestScore) {
+          bestScore = score;
+          bestWorker = w;
+        }
+      }
+      const matchedLen = matches[bestWorker] || 0;
+      this.workerLoads[bestWorker]++;
+      return { bestWorker, matchedLen, breakdown };
+    }
+
+    release(workerId) {
+      if (this.workerLoads[workerId] > 0) this.workerLoads[workerId]--;
+    }
+  }
+
+  const router = new ContextMuxRouter(["gpu-1", "gpu-2", "gpu-3", "gpu-4"]);
+  router.registerCache("gpu-1", "<SYS> Act as senior compiler engineer </SYS>".split(" "));
+  router.registerCache("gpu-2", "<SYS> You are a RAG medical assistant </SYS>".split(" "));
+  router.registerCache("gpu-3", "<SYS> Act as senior compiler engineer </SYS> Write".split(" "));
+
+  let totalReqs = 0, totalTokens = 0, totalSaved = 0;
+
+  function setPreset(text) {
+    document.getElementById("prompt-input").value = text;
+    routePrompt();
+  }
+
+  function routePrompt() {
+    const raw = document.getElementById("prompt-input").value.trim();
+    if (!raw) return;
+    const tokens = raw.split(/\s+/);
+    router.loadPenaltyWeight = parseFloat(document.getElementById("penalty-slider").value);
+
+    const { bestWorker, matchedLen, breakdown } = router.route(tokens);
+    totalReqs++;
+    totalTokens += tokens.length;
+    totalSaved += matchedLen;
+
+    document.getElementById("m-reqs").textContent = totalReqs;
+    document.getElementById("m-saved").textContent = totalSaved;
+    document.getElementById("m-hit").textContent = ((totalSaved / totalTokens) * 100).toFixed(1) + "%";
+
+    const chips = tokens.map((t, i) =>
+      `<span class="chip ${i < matchedLen ? 'hit' : 'miss'}">${escapeHtml(t)}</span>`
+    ).join("");
+    document.getElementById("token-breakdown").innerHTML = chips;
+
+    const scoreLines = breakdown.map(b =>
+      `  - ${b.worker}: match=${b.hit}, load=${b.load}, score=${b.score.toFixed(2)}${b.worker === bestWorker ? '  <-- SELECTED' : ''}`
+    ).join("\n");
+
+    const logEl = document.getElementById("route-log");
+    logEl.textContent = `[DISPATCH #${totalReqs}] Worker: ${bestWorker} | KV-Cache Prefix Hit: ${matchedLen}/${tokens.length} tokens\n${scoreLines}`;
+
+    renderWorkers();
+  }
+
+  function registerCustomCache() {
+    const w = document.getElementById("cache-worker").value;
+    const raw = document.getElementById("cache-tokens").value.trim();
+    if (!raw) return;
+    router.registerCache(w, raw.split(/\s+/));
+    renderTrie();
+    document.getElementById("route-log").textContent = `[INDEXED] Registered ${raw.split(/\s+/).length} prefix tokens on ${w}.`;
+  }
+
+  function releaseWorker(w) {
+    router.release(w);
+    renderWorkers();
+  }
+
+  function releaseAll() {
+    router.workers.forEach(w => router.workerLoads[w] = 0);
+    renderWorkers();
+  }
+
+  function renderWorkers() {
+    const maxLoad = Math.max(5, ...Object.values(router.workerLoads));
+    const html = router.workers.map(w => {
+      const load = router.workerLoads[w];
+      const pct = Math.min(100, (load / maxLoad) * 100);
+      return `
+        <div class="worker-box">
+          <div class="worker-head">
+            <span><strong>${w}</strong> (inflight: ${load})</span>
+            <button class="btn-ghost" style="padding:2px 8px; font-size:0.7rem; border-radius:4px; cursor:pointer;" onclick="releaseWorker('${w}')">-1 Release</button>
+          </div>
+          <div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div>
+        </div>`;
+    }).join("");
+    document.getElementById("workers-container").innerHTML = html;
+  }
+
+  function renderTrie() {
+    const lines = ["root"];
+    function walk(node, prefix) {
+      const entries = Array.from(node.children.entries());
+      entries.forEach(([tok, child], idx) => {
+        const last = idx === entries.length - 1;
+        const conn = last ? "└── " : "├── ";
+        const workers = child.workerIds.size ? ` [${Array.from(child.workerIds).join(",")}]` : "";
+        lines.push(`${prefix}${conn}"${tok}"${workers}`);
+        walk(child, prefix + (last ? "    " : "│   "));
+      });
+    }
+    walk(router.root, "");
+    document.getElementById("trie-view").textContent = lines.join("\n");
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  renderWorkers();
+  renderTrie();
+</script>
+</body>
+</html>
