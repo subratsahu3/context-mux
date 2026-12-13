@@ -1,5 +1,7 @@
 # ContextMux: KV-Cache-Aware Token Multiplexer
 
+[![CI](https://github.com/subratsahu3/context-mux/actions/workflows/ci.yml/badge.svg)](https://github.com/subratsahu3/context-mux/actions/workflows/ci.yml)
+
 **Live Interactive Web App:** [https://subratsahu3.github.io/context-mux/](https://subratsahu3.github.io/context-mux/)
 
 
